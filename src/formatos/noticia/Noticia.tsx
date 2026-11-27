@@ -21,7 +21,7 @@ export const noticiaSchema = z.object({
   titular: z.string(),
   // Logo de texto arriba a la derecha: [parte negra, parte blanca] sobre fondo rojo
   logo: z.tuple([z.string(), z.string()]),
-  colorLogo: z.string().default("#d7141a"),
+  colorLogo: z.string().default("#ff102d"),
   tomas: z.array(tomaSchema),
   volumenVideo: z.number().default(0.1),
   claves: z.array(z.string()).default([]),
@@ -98,15 +98,16 @@ const Logo: React.FC<{ logo: [string, string]; color: string }> = ({ logo, color
   <div
     style={{
       position: "absolute",
-      top: 70,
-      right: 50,
+      // Mismo modelo que las placas de la página: arriba a la derecha, casi pegado al borde
+      top: 22,
+      right: 22,
       background: color,
-      borderRadius: 18,
-      padding: "14px 30px",
-      boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
+      borderRadius: 10,
+      padding: "6px 22px 10px",
+      boxShadow: "0 6px 18px rgba(0,0,0,0.35)",
       fontFamily: marca.fuentes.texto,
       fontWeight: 800,
-      fontSize: 54,
+      fontSize: 50,
       letterSpacing: -0.5,
       zIndex: 8,
     }}
