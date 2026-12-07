@@ -33,7 +33,7 @@ import torchaudio as ta
 from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
 SR = 48000
-INICIO, PAUSA, FINAL = 0.3, 0.35, 0.5
+INICIO, PAUSA, FINAL = 0.2, 0.18, 0.5
 # exageracion: intensidad de la emoción · cfg: más alto = más pausado y fiel al texto · tempo: velocidad final
 # tono: qué grabación de referencia usar ("alegre" o "seria")
 ESTILOS = {
@@ -115,8 +115,12 @@ def recortar_cola(ruta, fin, margen=0.2):
     sf.write(str(ruta), audio, sr)
 
 
-def a_48k(origen, destino, tempo=1.0):
-    filtro = ["-af", f"atempo={tempo}"] if abs(tempo - 1) > 0.005 else []
+def a_48k(origen, destino, tempo=1.0, semitonos=0.0):
+    # Ritmo y tono con rubberband (conserva el timbre); cfg["ritmo"] acelera todo y cfg["semitonos"] aclara la voz
+    partes = []
+    if abs(tempo - 1) > 0.005 or semitonos:
+        partes.append(f"rubberband=tempo={tempo}:pitch={2 ** (semitonos / 12):.4f}:formant=preserved:pitchq=quality")
+    filtro = ["-af", ",".join(partes)] if partes else []
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(origen), *filtro, "-ac", "1", "-ar", str(SR),
                     str(destino)], check=True)
     a, _ = sf.read(str(destino), dtype="float32")
@@ -202,7 +206,7 @@ def main():
             if nota >= 0.85:
                 break
         print(f"[{n}/{len(frases)}] {estilo:8s} coincide {mejor_nota * 100:3.0f}%  {f['texto'][:50]}", flush=True)
-        audio = a_48k(mejor, tmp / f"{n}.wav", e["tempo"])
+        audio = a_48k(mejor, tmp / f"{n}.wav", e["tempo"] * cfg.get("ritmo", 1.0), cfg.get("semitonos", 0.0))
         if "en" in f and f["en"] > t:
             partes.append(np.zeros(int((f["en"] - t) * SR), np.float32))
             t = f["en"]
