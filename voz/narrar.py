@@ -206,7 +206,7 @@ def main():
             if nota >= 0.85:
                 break
         print(f"[{n}/{len(frases)}] {estilo:8s} coincide {mejor_nota * 100:3.0f}%  {f['texto'][:50]}", flush=True)
-        audio = a_48k(mejor, tmp / f"{n}.wav", e["tempo"] * cfg.get("ritmo", 1.0), cfg.get("semitonos", 0.0))
+        audio = a_48k(mejor, tmp / f"{n}.wav", e["tempo"] * cfg.get("ritmo", 1.10), cfg.get("semitonos", 1.0))
         if "en" in f and f["en"] > t:
             partes.append(np.zeros(int((f["en"] - t) * SR), np.float32))
             t = f["en"]
