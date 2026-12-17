@@ -55,7 +55,7 @@ PRONUNCIACION = {"kimbiri": "Kimbíri", "huamanga": "Huamánga", "vraem": "Vráe
                  "ugel": "úguel", "essalud": "es salúd", "sis": "ese i ese",
                  "pichari": "Pichári", "palmapampa": "Palmapámpa", "pichiwillca": "Pichiwílca",
                  "chirumpiari": "Chirumpiári", "tutumbaru": "Tutumbáru", "sirenachayocc": "Sirenachayók",
-                 "quinuapata": "Kinuapáta", "sd": "ese de", "jr": "jirón", "av": "avenida"}
+                 "quinuapata": "Kinuapáta", "sd": "ese de", "jr": "jirón", "av": "avenida", "aparinacu": "Aparinácu"}
 DIGITOS = "cero uno dos tres cuatro cinco seis siete ocho nueve".split()
 
 
