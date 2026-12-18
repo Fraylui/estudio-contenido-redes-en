@@ -168,7 +168,7 @@ export const RemotionRoot: React.FC = () => {
         id="Ruta-Vertical"
         component={Ruta}
         schema={rutaSchema}
-        defaultProps={{ titulo: "¿CÓMO LLEGAR?", subtitulo: "", mapa: "noticias/ruta/mapa-base.png", altoMapa: 877, ruta: [[79, 742], [744, 300]], colorRuta: "#ff8c00", local: [744, 300], nombreLocal: "Local", ladoLocal: "izquierda", colorLocal: "#004abe", lugares: [], calles: [], zonas: [], banda: "", duracion: 6 }}
+        defaultProps={{ titulo: "¿CÓMO LLEGAR?", subtitulo: "", mapa: "noticias/ruta/mapa-base.png", altoMapa: 877, ruta: [[79, 742], [744, 300]], colorRuta: "#ff8c00", local: [744, 300], nombreLocal: "Local", ladoLocal: "izquierda", colorLocal: "#004abe", lugares: [], calles: [], zonas: [], banda: "", subir: 0, duracion: 6 }}
         calculateMetadata={({ props }) => ({ durationInFrames: Math.round(props.duracion * 30) })}
         durationInFrames={180}
         fps={30}

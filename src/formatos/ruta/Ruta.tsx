@@ -20,6 +20,7 @@ export const rutaSchema = z.object({
   zonas: z.array(z.object({ poligono: z.array(punto), color: z.string() })).default([]),
   calles: z.array(z.object({ nombre: z.string(), punto, angulo: z.number() })).default([]),
   banda: z.string(),
+  subir: z.number().default(0),
   duracion: z.number(),
 });
 type Props = z.infer<typeof rutaSchema>;
@@ -68,7 +69,7 @@ const Etiqueta: React.FC<{ texto: string; x: number; y: number; color: string; l
 export const Ruta: React.FC<Props> = (p) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const top = (1920 - p.altoMapa) / 2 + 20;
+  const top = (1920 - p.altoMapa) / 2 + 20 - p.subir;
   const L = largo(p.ruta);
   const fin = p.duracion * fps;
   // La línea se dibuja entre el segundo 0.6 y el 75 % de la escena
@@ -122,11 +123,11 @@ export const Ruta: React.FC<Props> = (p) => {
         </div>
         <div style={{ position: "absolute", right: 0, bottom: 0, background: "rgba(255,255,255,.8)", padding: "2px 8px", fontSize: 20, color: "#333", fontFamily: "DejaVu Sans, sans-serif", fontWeight: 700 }}>© OpenStreetMap</div>
       </div>
-      <div style={{ position: "absolute", top: top + p.altoMapa + 48, left: 70, right: 70, height: 84, borderRadius: 24, background: p.colorRuta, color: "#fff",
+      {p.banda && <div style={{ position: "absolute", top: top + p.altoMapa + 48, left: 70, right: 70, height: 84, borderRadius: 24, background: p.colorRuta, color: "#fff",
         display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "DejaVu Sans, sans-serif", fontWeight: 800, fontSize: 36,
         opacity: interpolate(frame, [fps * 0.3, fps * 0.9], [0, 1], { extrapolateRight: "clamp" }) }}>
         {p.banda}
-      </div>
+      </div>}
     </AbsoluteFill>
   );
 };
