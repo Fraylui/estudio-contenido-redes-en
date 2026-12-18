@@ -33,7 +33,7 @@ import torchaudio as ta
 from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
 SR = 48000
-INICIO, PAUSA, FINAL = 0.3, 0.35, 0.5
+INICIO, PAUSA, FINAL = 0.2, 0.18, 0.5
 # exageracion: intensidad de la emoción · cfg: más alto = más pausado y fiel al texto · tempo: velocidad final
 # tono: qué grabación de referencia usar ("alegre" o "seria")
 ESTILOS = {
@@ -55,7 +55,7 @@ PRONUNCIACION = {"kimbiri": "Kimbíri", "huamanga": "Huamánga", "vraem": "Vráe
                  "ugel": "úguel", "essalud": "es salúd", "sis": "ese i ese",
                  "pichari": "Pichári", "palmapampa": "Palmapámpa", "pichiwillca": "Pichiwílca",
                  "chirumpiari": "Chirumpiári", "tutumbaru": "Tutumbáru", "sirenachayocc": "Sirenachayók",
-                 "quinuapata": "Kinuapáta", "sd": "ese de", "jr": "jirón", "av": "avenida"}
+                 "quinuapata": "Kinuapáta", "sd": "ese de", "jr": "jirón", "av": "avenida", "aparinacu": "Aparinácu"}
 DIGITOS = "cero uno dos tres cuatro cinco seis siete ocho nueve".split()
 
 
@@ -115,8 +115,12 @@ def recortar_cola(ruta, fin, margen=0.2):
     sf.write(str(ruta), audio, sr)
 
 
-def a_48k(origen, destino, tempo=1.0):
-    filtro = ["-af", f"atempo={tempo}"] if abs(tempo - 1) > 0.005 else []
+def a_48k(origen, destino, tempo=1.0, semitonos=0.0):
+    # Ritmo y tono con rubberband (conserva el timbre); cfg["ritmo"] acelera todo y cfg["semitonos"] aclara la voz
+    partes = []
+    if abs(tempo - 1) > 0.005 or semitonos:
+        partes.append(f"rubberband=tempo={tempo}:pitch={2 ** (semitonos / 12):.4f}:formant=preserved:pitchq=quality")
+    filtro = ["-af", ",".join(partes)] if partes else []
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(origen), *filtro, "-ac", "1", "-ar", str(SR),
                     str(destino)], check=True)
     a, _ = sf.read(str(destino), dtype="float32")
@@ -124,6 +128,49 @@ def a_48k(origen, destino, tempo=1.0):
     voz = np.nonzero(np.abs(a) > 0.0056)[0]
     margen = int(0.035 * SR)
     return a[max(voz[0] - margen, 0): voz[-1] + margen] if len(voz) else a
+
+
+def palabras_con_tiempo(revisor, audio, tiempos):
+    """Momento en que se dice cada palabra del texto (para subtítulos palabra por palabra).
+    Whisper da los tiempos; el texto que se muestra es siempre el original, no lo que entendió Whisper."""
+    a16 = Path(tempfile.mkdtemp()) / "final.wav"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(audio), "-ac", "1", "-ar", "16000", str(a16)],
+                   check=True)
+    oidas = [w for s in revisor.transcribe(sf.read(str(a16), dtype="float32")[0], language="es",
+                                           word_timestamps=True)[0] for w in (s.words or [])]
+    resultado = []
+    if len(oidas) == sum(len(f["texto"].split()) for f in tiempos):
+        # Whisper oyó tantas palabras como tiene el texto: se asignan en orden y se corrigen los tiempos de cada frase
+        k = 0
+        for f in tiempos:
+            texto = f["texto"].split()
+            ws = oidas[k:k + len(texto)]
+            k += len(texto)
+            f["inicio"], f["fin"] = round(ws[0].start, 3), round(ws[-1].end, 3)
+            resultado += [{"p": p, "i": round(w.start, 3), "f": round(w.end, 3)} for p, w in zip(texto, ws)]
+        return resultado
+    for f in tiempos:
+        texto = f["texto"].split()
+        dentro = [w for w in oidas if f["inicio"] - 0.15 <= (w.start + w.end) / 2 <= f["fin"] + 0.15]
+        if len(dentro) == len(texto):
+            marcas = [(max(w.start, f["inicio"]), min(w.end, f["fin"])) for w in dentro]
+        else:
+            # Si Whisper juntó o separó palabras, se reparte la frase según el largo de cada palabra
+            letras, t, marcas = sum(len(p) for p in texto), f["inicio"], []
+            for p in texto:
+                d = (f["fin"] - f["inicio"]) * len(p) / letras
+                marcas.append((t, t + d))
+                t += d
+        resultado += [{"p": p, "i": round(i, 3), "f": round(fin, 3)} for p, (i, fin) in zip(texto, marcas)]
+    return resultado
+
+
+def volumen_por_cuadro(audio, fps=30):
+    """Volumen de la voz en cada cuadro (0 a 1), para mover la boca de la presentadora."""
+    paso = SR // fps
+    rms = [float(np.sqrt(np.mean(audio[i:i + paso] ** 2))) for i in range(0, len(audio), paso)]
+    tope = np.percentile(rms, 95) or 1
+    return [round(min(v / tope, 1), 2) for v in rms]
 
 
 def main():
@@ -141,17 +188,30 @@ def main():
     revisor = WhisperModel("deepdml/faster-whisper-large-v3-turbo-ct2", device="cpu", compute_type="int8")
 
     tmp = Path(tempfile.mkdtemp())
+    fluido = cfg.get("fluido", True)
+    # Modo fluido: varias frases seguidas en una sola toma (entonación natural, sin cortes) y sin estirar
+    # el audio con rubberband, que es lo que la hacía sonar a robot. Se elige la toma mejor pronunciada.
+    grupos = []
+    for f in frases:
+        if fluido and grupos and "en" not in f and "en" not in grupos[-1][0] and \
+                sum(len(x["texto"]) for x in grupos[-1]) + len(f["texto"]) <= cfg.get("largo", 220):
+            grupos[-1].append(f)
+        else:
+            grupos.append([f])
     partes, tiempos, t = [np.zeros(int(INICIO * SR), np.float32)], [], INICIO
-    for n, f in enumerate(frases, start=1):
+    for n, grupo in enumerate(grupos, start=1):
+        f = grupo[0]
+        texto = " ".join(x["texto"] for x in grupo)
         estilo = f.get("estilo") or ("pregunta" if f["texto"].strip().endswith("?") else "normal")
         e = ESTILOS[estilo]
         alegre = referencia.with_name(f"{referencia.stem}-alegre{referencia.suffix}")
         ref = alegre if e["tono"] == "alegre" and alegre.exists() else referencia
         mejor, mejor_nota = None, -1
-        for intento in range(1, 4):
+        for intento in range(1, cfg.get("intentos", 5) + 1):
             torch.manual_seed(intento * 100 + n)
-            wav = modelo.generate(para_voz(f["texto"], cfg), language_id="es", audio_prompt_path=str(ref),
-                                  exaggeration=e["exageracion"], cfg_weight=e["cfg"])
+            wav = modelo.generate(para_voz(texto, cfg), language_id="es", audio_prompt_path=str(ref),
+                                  exaggeration=e["exageracion"] if not fluido else max(e["exageracion"], 0.5),
+                                  cfg_weight=e["cfg"] if not fluido else 0.35)
             crudo = tmp / f"{n}-{intento}.wav"
             ta.save(str(crudo), wav, modelo.sr)
             a16 = tmp / "rev.wav"
@@ -160,22 +220,29 @@ def main():
             segmentos = list(revisor.transcribe(sf.read(str(a16), dtype="float32")[0], language="es",
                                                 word_timestamps=True)[0])
             oido = " ".join(s.text for s in segmentos)
-            nota = difflib.SequenceMatcher(None, normalizar_texto(f["texto"]), normalizar_texto(oido)).ratio()
+            nota = difflib.SequenceMatcher(None, normalizar_texto(texto), normalizar_texto(oido)).ratio()
             palabras = [w for s in segmentos for w in (s.words or [])]
             if palabras:
                 recortar_cola(crudo, palabras[-1].end)
             if nota > mejor_nota:
                 mejor, mejor_nota = crudo, nota
-            if nota >= 0.85:
+            if nota >= cfg.get("exigencia", 0.95):
                 break
-        print(f"[{n}/{len(frases)}] {estilo:8s} coincide {mejor_nota * 100:3.0f}%  {f['texto'][:50]}", flush=True)
-        audio = a_48k(mejor, tmp / f"{n}.wav", e["tempo"])
+        print(f"[{n}/{len(grupos)}] {estilo:8s} coincide {mejor_nota * 100:3.0f}%  {texto[:60]}", flush=True)
+        ritmo = cfg.get("ritmo", 1.0 if fluido else 1.10)
+        audio = a_48k(mejor, tmp / f"{n}.wav", (1.0 if fluido else e["tempo"]) * ritmo,
+                      cfg.get("semitonos", 0.0 if fluido else 1.0))
         if "en" in f and f["en"] > t:
             partes.append(np.zeros(int((f["en"] - t) * SR), np.float32))
             t = f["en"]
-        tiempos.append({"texto": f["texto"], "inicio": round(t, 3), "fin": round(t + len(audio) / SR, 3)})
-        partes += [audio, np.zeros(int(f.get("pausa", PAUSA) * SR), np.float32)]
-        t += len(audio) / SR + f.get("pausa", PAUSA)
+        # Dentro del grupo, el inicio de cada frase se reparte por largo; luego Whisper lo ajusta
+        dur, letras, t0 = len(audio) / SR, sum(len(x["texto"]) for x in grupo), t
+        for x in grupo:
+            d = dur * len(x["texto"]) / letras
+            tiempos.append({"texto": x["texto"], "inicio": round(t0, 3), "fin": round(t0 + d, 3)})
+            t0 += d
+        partes += [audio, np.zeros(int(grupo[-1].get("pausa", PAUSA) * SR), np.float32)]
+        t += dur + grupo[-1].get("pausa", PAUSA)
 
     total = np.concatenate(partes + [np.zeros(int(FINAL * SR), np.float32)])
     total = total / (np.abs(total).max() or 1) * 0.89
@@ -186,8 +253,12 @@ def main():
     subprocess.run([sys.executable, str(Path(__file__).with_name("ecualizar.py")), str(crudo), str(salida)], check=True)
     crudo.unlink()
     huella = sys.argv[3] if len(sys.argv) > 3 else None
+    final, _ = sf.read(str(salida), dtype="float32")
     salida.with_suffix(".json").write_text(json.dumps({"duracion": round(len(total) / SR, 3), "huella": huella,
-                                                       "frases": tiempos}, ensure_ascii=False, indent=1),
+                                                       "frases": tiempos,
+                                                       "palabras": palabras_con_tiempo(revisor, salida, tiempos),
+                                                       "volumen": volumen_por_cuadro(final)},
+                                                      ensure_ascii=False, indent=1),
                                            encoding="utf-8")
     print(f"Voz lista: {salida} ({len(total) / SR:.1f} s)")
 

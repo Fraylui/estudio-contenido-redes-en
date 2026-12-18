@@ -7,6 +7,7 @@ import elTunche from "../contenido/narrado-el-tunche.json";
 import anuncioEjemplo from "../contenido/anuncio-quinuapata.json";
 import topEjemplo from "../contenido/top-5-platos-peruanos.json";
 import triviaEjemplo from "../contenido/trivia-capital-australia.json";
+import noticiaEjemplo from "../contenido/noticia-ecotur-huaccoto.json";
 import {
   calcularDatosBarras,
   DatosBarras,
@@ -16,6 +17,8 @@ import { calcularFrase, Frase, fraseSchema } from "./formatos/Frase";
 import { calcularNarrado, Narrado, narradoSchema } from "./formatos/narrado/Narrado";
 import { Miniatura } from "./formatos/narrado/Miniatura";
 import { Anuncio, anuncioSchema, calcularAnuncio } from "./formatos/anuncio/Anuncio";
+import { calcularNoticia, Noticia, noticiaSchema } from "./formatos/noticia/Noticia";
+import { Ruta, rutaSchema } from "./formatos/ruta/Ruta";
 import { calcularTopLista, TopLista, topListaSchema } from "./formatos/TopLista";
 import { calcularTrivia, Trivia, triviaSchema } from "./formatos/Trivia";
 import { conDuracionVoz, conNarracion, vozSchema } from "./comun/Narracion";
@@ -132,6 +135,20 @@ export const RemotionRoot: React.FC = () => {
             width={t.width}
             height={t.height}
           />
+          {/* Noticias con videos reales para Reels (contenido/noticia-*.json); solo vertical */}
+          {t.nombre === "Vertical" ? (
+            <Composition
+              id="Noticia-Vertical"
+              component={Noticia}
+              schema={noticiaSchema}
+              defaultProps={noticiaEjemplo.props as z.infer<typeof noticiaSchema>}
+              calculateMetadata={calcularNoticia}
+              durationInFrames={900}
+              fps={30}
+              width={t.width}
+              height={t.height}
+            />
+          ) : null}
           {/* Plantilla genérica que usa "npm run lote" para cualquier narrado-*.json */}
           <Composition
             id={`Narrado-${t.nombre}`}
@@ -146,6 +163,18 @@ export const RemotionRoot: React.FC = () => {
           />
         </Folder>
       ))}
+      {/* Mapa animado de "cómo llegar" (la ruta se dibuja sobre el mapa real) */}
+      <Composition
+        id="Ruta-Vertical"
+        component={Ruta}
+        schema={rutaSchema}
+        defaultProps={{ titulo: "¿CÓMO LLEGAR?", subtitulo: "", mapa: "noticias/ruta/mapa-base.png", altoMapa: 877, ruta: [[79, 742], [744, 300]], colorRuta: "#ff8c00", local: [744, 300], nombreLocal: "Local", ladoLocal: "izquierda", colorLocal: "#004abe", lugares: [], calles: [], zonas: [], banda: "", subir: 0, duracion: 6 }}
+        calculateMetadata={({ props }) => ({ durationInFrames: Math.round(props.duracion * 30) })}
+        durationInFrames={180}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
     </>
   );
 };
