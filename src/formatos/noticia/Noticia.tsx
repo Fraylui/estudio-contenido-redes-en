@@ -316,7 +316,7 @@ export const Noticia: React.FC<Props> = (props) => {
         }}
       />
       <Gancho etiqueta={props.etiqueta} titular={props.titular} fin={fg} color={props.colorLogo} />
-      <Logo logo={props.logo} color={props.colorLogo} />
+      {(props.logo[0] || props.logo[1]) && <Logo logo={props.logo} color={props.colorLogo} />}
       <Subtitulos bloques={bloques} claves={claves} finGancho={fg} />
       <Progreso color={props.colorLogo} />
       {props.presentadora.length > 0 ? (
